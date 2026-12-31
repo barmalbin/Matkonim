@@ -23,7 +23,25 @@
   {
    "id": "פשטידות",
    "name": "פשטידות"
+  },
+  {
+   "id": "mybgfdkyu7xnn",
+   "name": "תוספות"
   }
  ],
- "recipes": []
+ "recipes": [
+  {
+   "id": "mybbbbs7psts8",
+   "fav": false,
+   "name": "ספינג׳",
+   "cat": "בצקים",
+   "source": "",
+   "prep": "10",
+   "cook": "30",
+   "servings": "30",
+   "notes": "",
+   "ings": [],
+   "steps": []
+  }
+ ]
 }
