@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>המתכונים שלי</title>
+<link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;700&family=Suez+One&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#faf6ee;--paper:#fffdf9;--line:#dccdb4;--pink:#c2256a;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:#000;font:15px/1.5 Assistant,Arial,sans-serif;padding:env(safe-area-inset-top) 0 calc(130px + env(safe-area-inset-bottom))}
+main,header{max-width:640px;margin:auto;padding:10px 14px}
+h1,h2,h3{font-family:'Suez One',Georgia,serif;color:var(--pink);font-weight:400;margin:8px 0}
+h1{font-size:23px}h2{font-size:18px}h3{font-size:16px}
+input,textarea,select,button{font:inherit;color:#000}
+input,textarea,select{width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;background:#fff;font-size:16px}
+textarea{resize:vertical;min-height:64px}
+label{display:block;margin:8px 0;font-weight:700}
+button,.btn{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:6px 14px;cursor:pointer}
+.main{background:var(--pink);border-color:var(--pink);color:#fff;font-weight:700}
+.wide{width:100%;margin:8px 0}
+.row{display:flex;gap:6px;align-items:center;margin:6px 0;flex-wrap:wrap}
+.line{display:flex;gap:6px;margin:5px 0;align-items:start}
+.cats{display:flex;gap:6px;overflow-x:auto;padding:4px 0}
+.cats button{white-space:nowrap}
+.on{color:var(--pink);border-color:var(--pink);font-weight:700}
+.main.on{color:#fff}
+.item{display:flex;gap:6px;align-items:center;border-bottom:1px solid var(--line)}
+.item>span{flex:1;padding:11px 0;cursor:pointer}
+.star{border:0;background:none;color:var(--pink);font-size:21px}
+nav{position:fixed;bottom:0;inset-inline:0;display:flex;background:var(--paper);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;border-radius:0;padding:13px;background:none}
+#modal{position:fixed;inset:0;background:#0008;display:flex;align-items:flex-end;justify-content:center;z-index:5}
+#modal[hidden]{display:none}
+.box{background:var(--bg);width:100%;max-width:640px;max-height:92vh;max-height:92dvh;display:flex;flex-direction:column;border-radius:16px 16px 0 0}
+.head,.foot{padding:8px 14px;display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line)}
+.head h2{flex:1;margin:0}
+.foot{border:0;border-top:1px solid var(--line);padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+.foot button{flex:1}
+.body{overflow-y:auto;padding:8px 14px 20px;overscroll-behavior:contain}
+li{margin:7px 0;white-space:pre-wrap}
+li input[type=checkbox]{width:20px;height:20px;margin-inline-end:8px;vertical-align:middle;accent-color:var(--pink)}
+.done{text-decoration:line-through;opacity:.5}
+.q{font-weight:700}
+#toast{position:fixed;top:12px;inset-inline:20px;background:#000;color:#fff;padding:10px;border-radius:8px;text-align:center;z-index:9}
+#toast:empty{display:none}
+#quick{display:flex;gap:8px;justify-content:flex-end}
+#quick button{width:44px;height:44px;border-radius:50%;padding:0;font-size:12px}
+h1{text-align:center}
+#bar{position:fixed;inset-inline:0;bottom:calc(49px + env(safe-area-inset-bottom));max-width:640px;margin:auto;display:flex;gap:8px;padding:8px 14px;background:var(--bg);border-top:1px solid var(--line)}
+#bar button{flex:1}
+#quick[hidden],#bar[hidden]{display:none}
+summary{font:18px 'Suez One',Georgia,serif;color:var(--pink);padding:10px 0;cursor:pointer;border-bottom:1px solid var(--line)}
+.link{display:block;text-align:center;margin:8px 0;color:#000;text-decoration:none}
+:focus-visible{outline:2px solid var(--pink)}
+</style>
+</head>
+<body>
+<header><div id="quick"><button type="button" data-a="ghLoad">טעינה</button><button type="button" data-a="ghSave" class="main">שמירה</button></div><h1 id="title"></h1></header>
+<main id="view"></main>
+<div id="bar"><button type="button" data-a="new" class="main">הוספת מתכון</button><button type="button" data-a="import">ייבוא מהיר מטקסט</button></div>
+<nav><button data-a="page" data-v="home">מתכונים</button><button data-a="page" data-v="set">הגדרות</button></nav>
+<div id="modal" hidden></div>
+<div id="toast" role="status"></div>
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch{toast('השמירה בדפדפן נכשלה');return false}};
+const base=()=>({categories:['בשר ועוף','מרקים','סלטים','קינוחים','בצקים','פשטידות'].map(n=>({id:n,name:n})),recipes:[]});
+function clean(d){
+  if(!d||!Array.isArray(d.recipes)||!Array.isArray(d.categories))throw Error('הקובץ אינו גיבוי מתכונים תקין');
+  return {categories:d.categories.map(c=>({id:String(c.id),name:String(c.name)})),
+    recipes:d.recipes.map(r=>({...r,id:String(r.id||uid()),name:String(r.name||''),ings:Array.isArray(r.ings)?r.ings:[],steps:Array.isArray(r.steps)?r.steps:[]}))};
+}
+let db; try{db=clean(read('recipes',base()))}catch{db=base()}
+let gh=read('gh',{}), page='home', cat='all', q='', factor=1, cooking=false, done=new Set(), lock=null, formDirty=false, current=null;
+function save(){write('recipes',db);gh.dirty=true;write('gh',gh)}
+const opened=new Set();
+document.addEventListener('toggle',e=>{const k=e.target.dataset?.sec;if(k)e.target.open?opened.add(k):opened.delete(k)},true);
+let tt; function toast(m){$('#toast').textContent=m;clearTimeout(tt);tt=setTimeout(()=>$('#toast').textContent='',3500)}
+const sorted=a=>[...a].sort((x,y)=>x.name.localeCompare(y.name,'he'));
+const catName=id=>db.categories.find(c=>c.id===id)?.name||'ללא קטגוריה';
+const orphan=r=>!db.categories.some(c=>c.id===r.cat);
+const btn=(a,v,t,cls='')=>`<button type="button" data-a="${a}" data-v="${esc(v)}" class="${cls}">${t}</button>`;
+const star=r=>btn('fav',r.id,r.fav?'★':'☆','star');
+
+function render(){
+  $$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===page));
+  $('#title').textContent=page==='home'?'המתכונים שלי':'הגדרות';
+  $('#quick').hidden=$('#bar').hidden=page!=='home';
+  if(page==='home'){
+    const tabs=[['all','הכול'],['fav','מועדפים'],...db.categories.map(c=>[c.id,c.name])];
+    if(db.recipes.some(orphan))tabs.push(['none','ללא קטגוריה']);
+    if(!tabs.some(t=>t[0]===cat))cat='all';
+    $('#view').innerHTML=`<input id="search" type="search" placeholder="חיפוש לפי שם או מרכיב" aria-label="חיפוש" value="${esc(q)}">
+    <div class="cats">${tabs.map(([id,n])=>btn('cat',id,esc(n),cat===id?'on':'')).join('')}</div><div id="list"></div>`;
+    list();
+  } else $('#view').innerHTML=`
+    <details data-sec="cats" ${opened.has('cats')?'open':''}><summary>ניהול קטגוריות</summary>${db.categories.map(c=>`<div class="item"><span>${esc(c.name)}</span>${btn('renCat',c.id,'שינוי שם')}${btn('delCat',c.id,'מחיקה')}</div>`).join('')}${btn('addCat','','הוספת קטגוריה','wide')}
+    </details><details data-sec="recs" ${opened.has('recs')?'open':''}><summary>ניהול מתכונים</summary>${sorted(db.recipes).map(r=>`<div class="item"><span>${esc(r.name)}</span>${btn('edit',r.id,'עריכה')}${btn('del',r.id,'מחיקה')}</div>`).join('')||'<p>עדיין אין מתכונים.</p>'}
+    </details><h2>ייצוא ל־PDF ולתמונה</h2>${btn('pdfAll','','כל המתכונים ל־PDF','main wide')}
+    <select id="pick" aria-label="בחירת מתכון"><option value="">בחרו מתכון</option>${sorted(db.recipes).map(r=>`<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('')}</select>
+    <div class="row">${btn('pdfPick','','ייצוא ל־PDF')}${btn('jpgPick','','ייצוא כתמונה')}</div>
+    <h2>גיבוי לקובץ</h2><div class="row">${btn('export','','ייצוא JSON')}<label class="btn">ייבוא JSON<input type="file" id="file" accept=".json,application/json" hidden></label></div>
+    <h2>גיבוי ל־GitHub</h2><p>הסדר: טוענים מ־GitHub, מעדכנים, ושומרים ל־GitHub.</p>
+    <label>מאגר<input id="repo" dir="ltr" placeholder="user/repo" value="${esc(gh.repo)}"></label>
+    <label>קובץ נתונים<input id="path" dir="ltr" value="${esc(gh.path||'recipes.json')}"></label>
+    <label>טוקן<input id="token" type="password" dir="ltr" autocomplete="off" placeholder="${gh.token?'טוקן שמור (להחלפה הקלידו חדש)':'github_pat_...'}"></label>
+    ${btn('ghSet','','שמור הגדרות','wide')}${btn('ghLoad','','1. טעינה מ־GitHub','wide')}${btn('ghSave','','2. שמירה ל־GitHub','main wide')}
+    <p>${gh.last?'סנכרון אחרון: '+esc(gh.last):''} ${gh.dirty?'<b>יש שינויים שלא גובו.</b>':''}</p>${gh.token?btn('ghForget','','מחיקת הטוקן מהמכשיר'):''}`;
+}
+function list(){
+  const t=q.trim().toLowerCase();
+  const rs=sorted(db.recipes.filter(r=>(cat==='all'||(cat==='fav'?r.fav:cat==='none'?orphan(r):r.cat===cat))&&(!t||[r.name,...r.ings.map(i=>i.name)].join('\n').toLowerCase().includes(t))));
+  $('#list').innerHTML=rs.map(r=>`<div class="item"><span data-a="open" data-v="${esc(r.id)}" role="button" tabindex="0">${esc(r.name)}</span>${star(r)}</div>`).join('')||`<p>${t?'לא נמצאו מתכונים.':'אין כאן מתכונים עדיין.'}</p>`;
+}
+
+function modal(title,body,foot=''){
+  $('#modal').innerHTML=`<div class="box" role="dialog" aria-modal="true"><div class="head"><h2>${esc(title)}</h2>${btn('close','','✕')}</div><div class="body">${body}</div>${foot&&`<div class="foot">${foot}</div>`}</div>`;
+  $('#modal').hidden=false;document.body.style.overflow='hidden';
+}
+function close(force){
+  if(!force&&formDirty&&!confirm('לסגור בלי לשמור?'))return;
+  formDirty=false;current=null;cooking=false;wake(false);
+  $('#modal').hidden=true;$('#modal').innerHTML='';document.body.style.overflow='';render();
+}
+async function wake(on){
+  try{
+    if(on){if(!navigator.wakeLock)return toast('המכשיר לא תומך בהשארת המסך דולק');lock=await navigator.wakeLock.request('screen');if(!cooking)wake(false)}
+    else if(lock){const l=lock;lock=null;await l.release()}
+  }catch{toast('לא הצלחתי להשאיר את המסך דולק')}
+}
+document.addEventListener('visibilitychange',()=>{if(cooking&&!document.hidden)wake(true)});
+
+const FR={'½':.5,'¼':.25,'¾':.75,'⅓':1/3,'⅔':2/3,'חצי':.5,'רבע':.25};
+function num(s){
+  s=s.trim().replace(',','.');
+  let m;
+  if(s in FR)return FR[s];
+  if(m=s.match(/^(?:(\d+)\s+)?(\d+)\/(\d+)$/))return +(m[1]||0)+m[2]/m[3];
+  if(m=s.match(/^(\d*\.?\d+)\s*([½¼¾⅓⅔])?$/))return +m[1]+(FR[m[2]]||0);
+  return NaN;
+}
+function fmt(n){
+  const w=Math.floor(n+.01), f=n-w, k=Object.keys(FR).slice(0,5).find(k=>Math.abs(FR[k]-f)<.02);
+  return k?(w||'')+k:String(Math.round(n*100)/100);
+}
+const scale=a=>factor===1?a:String(a||'').split('-').map(p=>{const n=num(p);return isNaN(n)?p:fmt(n*factor)}).join('-');
+
+function view(id){
+  const r=db.recipes.find(x=>x.id===id); if(!r)return;
+  if(current!==id){current=id;factor=1;done=new Set();cooking=false}
+  const top=$('.body')?.scrollTop||0, sv=parseFloat(r.servings);
+  const meta=[['מקור',r.source],['זמן הכנה',r.prep],['בישול / אפייה',r.cook],['מנות',sv?fmt(sv*factor):r.servings]].filter(m=>m[1]);
+  modal(r.name,`<div>${meta.map(m=>`<div><b>${m[0]}:</b> ${esc(m[1])}</div>`).join('')}</div>
+  <div class="row">${[[.5,'חצי'],[1,'רגיל'],[2,'×2'],[3,'×3']].map(([v,t])=>btn('factor',v,t,factor===v?'main':'')).join('')}</div>
+  <h3>מרכיבים</h3><ul>${r.ings.map(i=>`<li><span class="q" dir="auto">${esc(scale(i.qty))}</span> ${esc(i.name)}</li>`).join('')}</ul>
+  <div class="row">${btn('cook','',cooking?'סיום מצב בישול':'מצב בישול',cooking?'main':'')}</div>
+  <h3>אופן ההכנה</h3><ol>${r.steps.map((s,i)=>`<li class="${done.has(i)?'done':''}">${cooking?`<input type="checkbox" data-step="${i}" aria-label="בוצע" ${done.has(i)?'checked':''}>`:''}${esc(s)}</li>`).join('')}</ol>
+  <label>הערות אישיות<textarea id="notes">${esc(r.notes)}</textarea></label><div class="row">${btn('pdfOne',r.id,'ייצוא ל־PDF')}${btn('jpgOne',r.id,'ייצוא כתמונה')}</div>`,
+  btn('fav',r.id,r.fav?'★ במועדפים':'☆ למועדפים')+btn('edit',r.id,'עריכה'));
+  $('.body').scrollTop=top;
+}
+
+const ingRow=(i={})=>`<div class="line ing"><input style="width:80px" placeholder="כמות" aria-label="כמות" value="${esc(i.qty)}"><input placeholder="מרכיב" aria-label="מרכיב" value="${esc(i.name)}">${btn('rm','','✕')}</div>`;
+const stepRow=(s='')=>`<li><div class="line step"><textarea rows="2" aria-label="שלב">${esc(s)}</textarea>${btn('rm','','✕')}</div></li>`;
+function form(r){
+  current=null;cooking=false;wake(false);formDirty=!r.id;
+  const inp=(k,t,x='')=>`<label>${t}<input id="f-${k}" value="${esc(r[k])}" ${x}></label>`;
+  const sel=r.cat??(db.categories.some(c=>c.id===cat)?cat:'');
+  modal(r.id?'עריכת מתכון':'מתכון חדש',`${inp('name','שם המתכון')}
+  <label>קטגוריה<select id="f-cat"><option value="">ללא קטגוריה</option>${db.categories.map(c=>`<option value="${esc(c.id)}" ${c.id===sel?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>
+  ${inp('source','מקור','placeholder="אמא, סבתא, אינטרנט..."')}${inp('prep','זמן הכנה')}${inp('cook','זמן בישול / אפייה')}${inp('servings','מנות','inputmode="decimal"')}
+  <h3>מרכיבים</h3><div id="ings">${(r.ings?.length?r.ings:[{}]).map(ingRow).join('')}</div>${btn('addIng','','+ שורת מרכיב')}
+  <h3>שלבים</h3><ol id="steps">${(r.steps?.length?r.steps:['']).map(stepRow).join('')}</ol>${btn('addStep','','+ שלב')}
+  <label>הערות<textarea id="f-notes">${esc(r.notes)}</textarea></label>`,btn('save',r.id||'','שמירה','main'));
+}
+function submit(id){
+  const o={};['name','cat','source','prep','cook','servings','notes'].forEach(k=>o[k]=$('#f-'+k).value.trim());
+  if(!o.name)return toast('צריך שם למתכון');
+  o.ings=$$('.ing').map(d=>{const [a,b]=d.querySelectorAll('input');return{qty:a.value.trim(),name:b.value.trim()}}).filter(i=>i.qty||i.name);
+  o.steps=$$('.step textarea').map(t=>t.value.trim()).filter(Boolean);
+  const old=db.recipes.find(r=>r.id===id);
+  if(old)Object.assign(old,o);else db.recipes.push({id:uid(),fav:false,...o});
+  save();close(true);toast('המתכון נשמר');
+}
+function parse(text){
+  const r={name:'',ings:[],steps:[],notes:''};let mode='';
+  for(let l of text.split('\n')){
+    l=l.replace(/^[\s•*\-–▪●]+|[*\s]+$/g,'');if(!l)continue;
+    let m;
+    if(m=l.match(/^(מקור|זמן הכנה|זמן בישול|זמן אפי+ה|מנות|כמות מנות)\s*[:\-–]\s*(.+)/)){r[m[1]==='מקור'?'source':m[1]==='זמן הכנה'?'prep':m[1].includes('מנות')?'servings':'cook']=m[2];continue}
+    if(/^(ה?מרכיבים|ה?מצרכים|ה?חומרים)(\s.{0,20})?:?$/.test(l)){mode='ing';continue}
+    if(/^(אופן ה?הכנה|הוראות( ה?הכנה)?|שלבי( ה)?הכנה|שלבים|הכנה)\s*:?$/.test(l)){mode='step';continue}
+    if(/^הערות\s*:?$/.test(l)){mode='note';continue}
+    if(!r.name){r.name=l.replace(/^(שם( המתכון)?|מתכון)\s*:\s*/,'');continue}
+    const numbered=/^\d+\s*[.)]\s+/.test(l);
+    const kind=mode||(numbered?'step':/^(\d|[½¼¾⅓⅔]|חצי|רבע|כוס|כף|כפית)/.test(l)||l.length<30?'ing':'step');
+    if(kind==='note')r.notes+=(r.notes?'\n':'')+l;
+    else if(kind==='step')r.steps.push(l.replace(/^\d+\s*[.)]\s+/,''));
+    else if(m=l.match(/^((?:\d+\s+)?\d+\/\d+|\d+(?:[.,]\d+)?(?:\s*-\s*\d+)?\s*[½¼¾⅓⅔]?|[½¼¾⅓⅔]|חצי|רבע)\s+(.+)/))r.ings.push({qty:m[1].trim(),name:m[2]});
+    else r.ings.push({qty:/^(כוס|כף|כפית)\s/.test(l)?'1':'',name:l});
+  }
+  return r;
+}
+
+async function api(url,opt={}){
+  const res=await fetch(`https://api.github.com/repos/${gh.repo}/${url}`,{cache:'no-store',...opt,headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+gh.token}});
+  if(res.status===404&&!opt.method){await checkRepo();return null}
+  if(!res.ok)throw Error(res.status===401?'הטוקן שגוי או שפג תוקפו':res.status===409||res.status===422?'הקובץ ב־GitHub השתנה. טענו ונסו שוב':'שגיאת GitHub '+res.status);
+  return res.json();
+}
+async function checkRepo(){
+  const res=await fetch(`https://api.github.com/repos/${gh.repo}`,{headers:{Authorization:'Bearer '+gh.token}});
+  if(!res.ok)throw Error('אין גישה למאגר. בדקו את שמו ואת הרשאות הטוקן');
+}
+const remote=()=>api('contents/'+gh.path.split('/').map(encodeURIComponent).join('/'));
+async function ghLoad(){
+  const f=await remote(); if(!f)return toast('אין עדיין גיבוי ב־GitHub. אפשר לשמור');
+  if((gh.dirty&&db.recipes.length)&&!confirm('יש במכשיר שינויים שלא גובו, והטעינה תדרוס אותם. להמשיך?'))return;
+  const content=f.content||(await api('git/blobs/'+f.sha)).content;
+  const bytes=Uint8Array.from(atob(content.replace(/\s/g,'')),c=>c.charCodeAt(0));
+  db=clean(JSON.parse(new TextDecoder().decode(bytes)));
+  if(!write('recipes',db))return;
+  Object.assign(gh,{sha:f.sha,dirty:false,last:new Date().toLocaleString('he-IL')});write('gh',gh);render();toast('הגיבוי נטען מ־GitHub');
+}
+async function ghSave(){
+  const f=await remote();
+  if(f&&!confirm(f.sha!==gh.sha?'אזהרה: ב־GitHub יש גרסה שלא טענתם. שמירה תדרוס אותה. מומלץ לבטל ולטעון קודם. לדרוס בכל זאת?':'הגיבוי ב־GitHub יוחלף בנתונים מהמכשיר. להמשיך?'))return;
+  let bin='';for(const b of new TextEncoder().encode(JSON.stringify(db,null,1)))bin+=String.fromCharCode(b);
+  const res=await api('contents/'+gh.path.split('/').map(encodeURIComponent).join('/'),{method:'PUT',body:JSON.stringify({message:'גיבוי מתכונים',content:btoa(bin),sha:f?.sha})});
+  Object.assign(gh,{sha:res.content.sha,dirty:false,last:new Date().toLocaleString('he-IL')});write('gh',gh);render();alert('הגיבוי נשמר ב־GitHub ✓');
+}
+let busy=false;
+async function sync(fn){
+  if(!gh.repo||!gh.token)return toast('קודם שמרו מאגר וטוקן');
+  if(busy)return;busy=true;toast('מתחבר ל־GitHub...');
+  try{await fn()}catch(e){toast(e instanceof TypeError?'אין חיבור ל־GitHub':e.message)}
+  busy=false;
+}
+
+const W=1240,H=1754,M=100;
+const cv=document.createElement('canvas'), cx=cv.getContext('2d');
+const font=l=>l.head?`${l.size}px 'Suez One',serif`:`${l.bold?700:400} ${l.size}px Assistant,Arial,sans-serif`;
+function wrap(text,o={},width=W-2*M){
+  const l={size:30,color:'#000',gap:0,indent:0,...o}, out=[];cx.font=font(l);
+  for(const para of String(text).split('\n')){
+    let line='';
+    for(let word of para.split(' ')){
+      const t=line?line+' '+word:word;
+      if(cx.measureText(t).width<=width-l.indent){line=t;continue}
+      if(line)out.push(line);
+      while(word.length>1&&cx.measureText(word).width>width-l.indent){let n=word.length-1;while(n>1&&cx.measureText(word.slice(0,n)).width>width-l.indent)n--;out.push(word.slice(0,n));word=word.slice(n)}
+      line=word;
+    }
+    out.push(line);
+  }
+  return out.map((t,i)=>({...l,t,gap:i?0:l.gap,h:Math.round(l.size*1.5)}));
+}
+const PINK='#c2256a', title=t=>wrap(t,{head:1,size:54,color:PINK}), sec=t=>wrap(t,{head:1,size:38,color:PINK,gap:34});
+function recipeLines(r,f){
+  const old=factor;factor=f;
+  const sv=parseFloat(r.servings), meta=[['מקור',r.source],['זמן הכנה',r.prep],['בישול / אפייה',r.cook],['מנות',sv?fmt(sv*f):r.servings]].filter(m=>m[1]);
+  const out=[...title(r.name),...meta.flatMap(m=>wrap(m[0]+': '+m[1])),...sec('מרכיבים'),
+    ...r.ings.flatMap(i=>wrap('• '+(i.qty?'\u2068'+scale(i.qty)+'\u2069 ':'')+i.name)),...sec('אופן ההכנה'),
+    ...r.steps.flatMap((s,n)=>wrap(s,{indent:50,gap:8}).map((l,j)=>j?l:{...l,num:n+1+'.'})),
+    ...(r.notes?[...sec('הערות אישיות'),...wrap(r.notes)]:[])];
+  factor=old;return out;
+}
+function paginate(lines){
+  const pages=[[]];let y=M;
+  lines.forEach((l,i)=>{
+    const need=l.h+l.gap+(l.head?110:0);
+    if(y+need>H-M&&pages.at(-1).length){pages.push([]);y=M}
+    const gap=pages.at(-1).length?l.gap:0;
+    pages.at(-1).push({...l,y:y+gap});y+=gap+l.h;
+  });
+  return pages;
+}
+function draw(lines,width,height){
+  cv.width=width;cv.height=height;
+  cx.fillStyle='#faf6ee';cx.fillRect(0,0,width,height);
+  cx.direction='rtl';cx.textBaseline='top';
+  for(const l of lines){
+    cx.font=font(l);cx.fillStyle=l.color;cx.textAlign=l.center?'center':'right';
+    const x=l.center?width/2:width-M-l.indent;
+    cx.fillText(l.t,x,l.y);
+    if(l.num)cx.fillText(l.num,width-M,l.y);
+    if(l.page){cx.textAlign='left';cx.fillText(l.page,M,l.y)}
+  }
+}
+const blob=()=>new Promise((ok,no)=>cv.toBlob(b=>b?ok(b):no(Error()),'image/jpeg',.9));
+async function makePdf(pages){
+  const enc=new TextEncoder(), parts=[], off=[];let len=0;
+  const put=x=>{const b=typeof x==='string'?enc.encode(x):x;parts.push(b);len+=b.length};
+  const obj=(n,dict,stream)=>{off[n]=len;put(`${n} 0 obj\n${dict}\n`);if(stream){put('stream\n');put(stream);put('\nendstream\n')}put('endobj\n')};
+  put('%PDF-1.4\n');
+  obj(1,'<</Type/Catalog/Pages 2 0 R>>');
+  obj(2,`<</Type/Pages/Count ${pages.length}/Kids[${pages.map((p,i)=>3+i*3+' 0 R').join(' ')}]>>`);
+  for(let i=0;i<pages.length;i++){
+    const n=3+i*3;draw(pages[i],W,H);
+    const img=new Uint8Array(await (await blob()).arrayBuffer()), c='q 595 0 0 842 0 0 cm /I Do Q';
+    obj(n,`<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</XObject<</I ${n+2} 0 R>>>>/Contents ${n+1} 0 R>>`);
+    obj(n+1,`<</Length ${c.length}>>`,c);
+    obj(n+2,`<</Type/XObject/Subtype/Image/Width ${W}/Height ${H}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${img.length}>>`,img);
+  }
+  const xref=len;
+  put(`xref\n0 ${off.length}\n0000000000 65535 f \n`);
+  for(let i=1;i<off.length;i++)put(String(off[i]).padStart(10,'0')+' 00000 n \n');
+  put(`trailer\n<</Size ${off.length}/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF`);
+  return new Blob(parts,{type:'application/pdf'});
+}
+function bookPages(){
+  const d=new Date(), groups=[...db.categories.map(c=>[c.name,db.recipes.filter(r=>r.cat===c.id)]),['ללא קטגוריה',db.recipes.filter(orphan)]].filter(g=>g[1].length);
+  const cover=[...title('המתכונים שלי').map(l=>({...l,size:90,center:1,y:650})),...wrap(d.toLocaleDateString('he-IL'),{size:40}).map(l=>({...l,center:1,y:810}))];
+  const bodies=groups.flatMap(g=>sorted(g[1])).map(r=>[r,paginate(recipeLines(r,1))]);
+  const start=new Map();
+  const toc=()=>paginate([...title('תוכן עניינים'),...groups.flatMap(g=>[...sec(g[0]),...sorted(g[1]).flatMap(r=>wrap(r.name,{},W-2*M-100).map((l,i)=>i?l:{...l,page:String(start.get(r.id)||'')}))])]);
+  let n=2+toc().length;
+  for(const [r,p] of bodies){start.set(r.id,n);n+=p.length}
+  return [cover,...toc(),...bodies.flatMap(b=>b[1])];
+}
+let out=null;
+async function exportFile(type,id,f=1,anyway=false){
+  const r=db.recipes.find(x=>x.id===id);
+  if(id!=='all'&&!r)return toast('בחרו מתכון');
+  if(!db.recipes.length)return toast('אין עדיין מתכונים');
+  if(busy)return;busy=true;toast('מכין את הקובץ...');
+  try{
+    await Promise.all(["30px Assistant","bold 30px Assistant","40px 'Suez One'"].map(x=>document.fonts.load(x,'אבג'))).catch(()=>{});
+    const stem=r?r.name.replace(/[\\/:*?"<>|]/g,' ').trim():'מתכונים-'+new Date().toLocaleDateString('en-CA');
+    let data;
+    if(type==='jpg'){
+      let y=M;const lines=recipeLines(r,f).map(l=>{y+=l.gap;const o={...l,y};y+=l.h;return o});
+      if(y>2400&&!anyway){
+        modal('המתכון ארוך',`<p>תמונה ארוכה תהיה קשה לקריאה. מומלץ לייצא ל־PDF.</p>${btn('pdfOne',id,'ייצוא ל־PDF','main wide')}${btn('jpgAnyway',id,'תמונה בכל זאת','wide')}`);
+        return;
+      }
+      draw(lines,W,y+M);data=await blob();
+    } else data=await makePdf(r?paginate(recipeLines(r,f)):bookPages());
+    out=new File([data],stem+'.'+type,{type:data.type});
+    const share=navigator.canShare?.({files:[out]});
+    if(outUrl)URL.revokeObjectURL(outUrl);
+    outUrl=URL.createObjectURL(out);
+    modal('הקובץ מוכן',`<p>${esc(out.name)}</p>${share?btn('share','','שמירה או שיתוף','main wide'):''}
+    <a class="btn link" href="${outUrl}" target="_blank">פתיחה</a><a class="btn link" href="${outUrl}" download="${esc(out.name)}">הורדה</a>
+    ${type==='jpg'?`<p>אפשר גם ללחוץ לחיצה ארוכה על התמונה ולשמור.</p><img src="${outUrl}" alt="${esc(stem)}" style="width:100%">`:''}`);
+  }catch{toast('יצירת הקובץ נכשלה')}
+  finally{busy=false;if($('#toast').textContent==='מכין את הקובץ...')$('#toast').textContent=''}
+}
+let outUrl='';
+const actions={
+  pdfAll:()=>exportFile('pdf','all'),
+  pdfPick:()=>exportFile('pdf',$('#pick').value),
+  jpgPick:()=>exportFile('jpg',$('#pick').value),
+  pdfOne:v=>exportFile('pdf',v,factor), jpgOne:v=>exportFile('jpg',v,factor), jpgAnyway:v=>exportFile('jpg',v,factor,true),
+  share:()=>navigator.share({files:[out]}).catch(e=>{if(e.name!=='AbortError')toast('השיתוף נכשל, נסו הורדה')}),
+
+  page:v=>{page=v;render();scrollTo(0,0)},
+  cat:v=>{const x=$('.cats').scrollLeft;cat=v;render();$('.cats').scrollLeft=x},
+  open:view, close:()=>close(),
+  fav:v=>{const r=db.recipes.find(r=>r.id===v);r.fav=!r.fav;save();current?view(v):list()},
+  factor:v=>{factor=+v;view(current)},
+  cook:()=>{cooking=!cooking;wake(cooking);view(current)},
+  new:()=>form({}),
+  edit:v=>form(db.recipes.find(r=>r.id===v)),
+  del:v=>{if(confirm('למחוק את המתכון?')){db.recipes=db.recipes.filter(r=>r.id!==v);save();render()}},
+  addIng:()=>$('#ings').insertAdjacentHTML('beforeend',ingRow()),
+  addStep:()=>$('#steps').insertAdjacentHTML('beforeend',stepRow()),
+  rm:(v,el)=>{formDirty=true;(el.closest('li')||el.closest('.line')).remove()},
+  save:submit,
+  import:()=>{formDirty=false;modal('ייבוא מהיר','<p>הדביקו מתכון שלם. בשורה הראשונה שם המתכון, ורצוי כותרות "מרכיבים" ו"אופן ההכנה".</p><textarea id="paste" rows="12" aria-label="טקסט המתכון"></textarea>',btn('parse','','המשך לבדיקה ותיקון','main'))},
+  parse:()=>{const t=$('#paste').value;if(!t.trim())return toast('הדביקו קודם טקסט');form(parse(t))},
+  addCat:()=>{const n=prompt('שם הקטגוריה')?.trim();if(n){db.categories.push({id:uid(),name:n});save();render()}},
+  renCat:v=>{const c=db.categories.find(c=>c.id===v),n=prompt('שם חדש',c.name)?.trim();if(n){c.name=n;save();render()}},
+  delCat:v=>{
+    const n=db.recipes.filter(r=>r.cat===v).length;
+    if(!n){if(confirm(`למחוק את הקטגוריה "${catName(v)}"?`))dropCat(v);return}
+    modal('מחיקת קטגוריה',`<p>בקטגוריה "${esc(catName(v))}" יש ${n} מתכונים. מה לעשות איתם?</p>${btn('dropKeep',v,'להעביר ל"ללא קטגוריה"','main wide')}${btn('dropAll',v,'למחוק גם את המתכונים','wide')}${btn('close','','ביטול','wide')}`);
+  },
+  dropKeep:v=>dropCat(v),
+  dropAll:v=>{if(confirm('למחוק לצמיתות את המתכונים בקטגוריה?')){db.recipes=db.recipes.filter(r=>r.cat!==v);dropCat(v)}},
+  export:()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));a.download='recipes-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)},
+  ghSet:()=>{
+    const repo=$('#repo').value.trim().replace(/^https:\/\/github\.com\/|\/$|\.git$/g,''),path=$('#path').value.trim().replace(/^\//,'')||'recipes.json',token=$('#token').value.trim();
+    if(!/^[\w.-]+\/[\w.-]+$/.test(repo))return toast('מאגר בפורמט user/repo');
+    if(repo!==gh.repo||path!==gh.path)delete gh.sha;
+    Object.assign(gh,{repo,path},token&&{token});if(write('gh',gh)){render();toast('ההגדרות נשמרו')}
+  },
+  ghForget:()=>{if(confirm('למחוק את הטוקן?')){delete gh.token;write('gh',gh);render()}},
+  ghLoad:()=>sync(ghLoad), ghSave:()=>sync(ghSave)
+};
+function dropCat(v){
+  db.categories=db.categories.filter(c=>c.id!==v);
+  db.recipes.forEach(r=>{if(r.cat===v)r.cat=''});
+  save();close(true);
+}
+let downOnBackdrop=false;
+$('#modal').addEventListener('pointerdown',e=>downOnBackdrop=e.target.id==='modal');
+document.addEventListener('click',e=>{
+  if(e.target.id==='modal'){if(downOnBackdrop)close();return}
+  const el=e.target.closest('[data-a]');if(el)actions[el.dataset.a](el.dataset.v,el);
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!$('#modal').hidden)close();
+  if(e.key==='Enter'&&e.target.matches('span[data-a]'))e.target.click();
+});
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.id==='search'){q=t.value;list()}
+  else if(t.id==='notes'){db.recipes.find(r=>r.id===current).notes=t.value;save()}
+  else if(t.closest('#modal')&&!t.dataset.step)formDirty=true;
+});
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.dataset.step){t.checked?done.add(+t.dataset.step):done.delete(+t.dataset.step);t.closest('li').classList.toggle('done',t.checked)}
+  if(t.id==='file'&&t.files[0])t.files[0].text().then(s=>{
+    const d=clean(JSON.parse(s));
+    if(confirm(`להחליף את כל הנתונים במכשיר ב־${d.recipes.length} המתכונים שבקובץ?`)){db=d;save();render();toast('הגיבוי יובא')}
+  }).catch(()=>toast('הקובץ אינו גיבוי תקין')).finally(()=>t.value='');
+});
+render();
+</script>
+</body>
+</html>
