@@ -72,6 +72,7 @@ body{padding-bottom:calc(130px + var(--th,0px) + env(safe-area-inset-bottom))}
 .box{max-height:calc(92vh - var(--th,0px));max-height:calc(92dvh - var(--th,0px))}
 #modal:not([hidden])~#timers{bottom:env(safe-area-inset-bottom)}
 #f-name{min-height:0;resize:none}
+.conv{padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}.conv b{color:var(--pink)}
 :focus-visible{outline:2px solid var(--pink)}
 </style>
 </head>
@@ -79,7 +80,7 @@ body{padding-bottom:calc(130px + var(--th,0px) + env(safe-area-inset-bottom))}
 <header><div id="quick"><button type="button" data-a="ghLoad">טעינה</button><button type="button" data-a="ghSave" class="main">שמירה</button></div><h1 id="title"></h1></header>
 <main id="view"></main>
 <div id="bar"><button type="button" data-a="new" class="main">הוספת מתכון</button><button type="button" data-a="import">ייבוא מהיר מטקסט</button></div>
-<nav><button data-a="page" data-v="home">מתכונים</button><button data-a="page" data-v="set">הגדרות</button></nav>
+<nav><button data-a="page" data-v="home">מתכונים</button><button data-a="page" data-v="conv">המרת מידות</button><button data-a="page" data-v="set">הגדרות</button></nav>
 <div id="modal" hidden></div>
 <div id="timers" aria-live="polite"></div><div id="undo"></div>
 <div id="toast" role="status"></div>
@@ -107,9 +108,68 @@ const orphan=r=>!db.categories.some(c=>c.id===r.cat);
 const btn=(a,v,t,cls='')=>`<button type="button" data-a="${a}" data-v="${esc(v)}" class="${cls}">${t}</button>`;
 const star=r=>btn('fav',r.id,r.fav?'★':'☆','star');
 
+const CONV=[
+['חומרים יבשים (משקל/נפח)',`קמח לבן (רגיל/תופח)|כף = 10 גרם;כוס = 140 גרם
+קמח מלא|כף = 8 גרם;כוס = 125 גרם
+סוכר לבן|כפית = 5 גרם;כף = 12 גרם;כוס = 200 גרם
+סוכר חום דחוס|כפית = 7 גרם;כף = 15 גרם;כוס = 240 גרם
+אבקת אפייה|כפית = 3 גרם;כף = 8 גרם;שקית = 10 גרם
+אבקת סוכר|כפית = 3 גרם;כף = 8 גרם;כוס = 120 גרם
+אגוזים/שקדים קצוצים|כף = 6 גרם;כוס = 100 גרם;טחונים לאבקה: כוס = 100 גרם
+אורז|אורז ארוך: כוס = 200 גרם;אורז קצר: כוס = 210 גרם
+מלח|כפית = 6 גרם;כף = 20 גרם;כוס = 250 גרם
+סודה לשתייה|כפית = 3 גרם;כף = 8 גרם;שקית = 10 גרם
+סוכר וניל|כפית = 3 גרם;כף = 10 גרם;כוס = 140 גרם
+פירורי לחם יבשים|כף = 10 גרם;כוס = 125 גרם
+פירות יבשים קצוצים|כוס = 150 גרם
+פירורי עוגיות/ביסקוויטים|כוס = 110 גרם
+פרג טחון|כוס = 70 גרם
+קוקוס|כפית = 5 גרם;כף = 12 גרם;כוס = 100 גרם
+קורנפלור|כף = 10 גרם;כוס = 140 גרם
+קקאו|כף = 10 גרם;כוס = 140 גרם
+שמרים|כף שמרים יבשים = 10 גרם;קוביית שמרים טריים / שקית "שמרית" = 50 גרם;להמרת יבשים לטריים מכפילים פי 3`],
+['חומרים רטובים',`חמאה|כף = 15 גרם;כוס = 240 גרם;בר חמאה (Butter stick) = 113 גרם
+שמן|כוס = 200 גרם;100 מ"ל = 90 גרם
+מים / חלב / מיץ לימון / מיץ תפוזים / שמנת מתוקה / חומץ|הנפח שווה למשקל;כוס = 240 מ"ל = 240 גרם;כף = 15 מ"ל = 15 גרם
+דבש או סילאן|כפית = 10 גרם;כף = 22 גרם;כוס = 360 גרם
+ריבה|כפית = 10 גרם;כף = 20 גרם;כוס = 330 גרם
+ג'לטין|שקית = 14 גרם;כף = כ־10 גרם;עלה = 4 גרם;שקית אחת (14 גרם) = 3 וחצי עלים;להמסת 1 גרם ג'לטין משתמשים ב־5 גרם/מ"ל מים
+ביצים|מס' 1 (L) = 65 גרם ומעלה;מס' 2 (M) = 55–60 גרם;מס' 3 (S) = 50 גרם;חלבון כ־40 גרם;חלמון כ־20 גרם`],
+['מידות מוצרים נפוצים',`מיכל שמנת מתוקה|250 מ"ל
+גביע לבן/יוגורט|200 מ"ל
+גביע שמנת חמוצה|200 מ"ל
+גביע גבינה לבנה/קוטג'|250 גרם
+שקיק אבקת אפייה / סוכר וניל / סודה לשתייה|10 גרם (כף גדושה)
+קמח מכל הסוגים|חבילה גדולה = 1 ק"ג
+קמח תופח|חבילה קטנה = 350 גרם`],
+['המרות שימושיות',`קמח תופח מקמח רגיל|כוס קמח תופח = כוס קמח רגיל + כפית אבקת אפייה;1 ק"ג קמח תופח = 1 ק"ג קמח רגיל + 2 שקיות אבקת אפייה
+שמרים|1 גרם שמרים יבשים = 3 גרם שמרים טריים
+חמאה ושמן|כשממירים חמאה לשמן, משקל השמן הוא 85% ממשקל החמאה;למשל 100 גרם חמאה = 85 גרם שמן (קצת פחות מ־100 מ"ל)`],
+['התאמת תבנית (עגולה)',`הגדלה|מ־22 ל־24 ס"מ: +20%;מ־22 ל־26 ס"מ: +40%;מ־22 ל־28 ס"מ: +60%
+הפחתה|מ־26 ל־24 ס"מ: -15%;מ־26 ל־22 ס"מ: -30%;מ־28 ל־22 ס"מ: -40%`],
+['יחסי נפח (למתכונים מחו"ל)',`כוס|240 מ"ל = 16 כפות = 8 fl oz
+3/4 כוס|180 מ"ל = 12 כפות
+2/3 כוס|160 מ"ל
+1/2 כוס|120 מ"ל = 8 כפות = 4 fl oz
+1/3 כוס|80 מ"ל = 5 כפות + כפית
+1/4 כוס|60 מ"ל = 4 כפות = 2 fl oz
+כף|15 מ"ל = 3 כפיות = 1/2 fl oz
+2 כפות|30 מ"ל = 1/8 כוס = 1 fl oz
+כפית|5 מ"ל = 1/3 כף
+2 כוסות|480 מ"ל = 1 pint
+4 כוסות|960 מ"ל = 1 quart`]];
+let convQ='';
+function convList(){
+  const t=convQ.trim();
+  $('#clist').innerHTML=CONV.map(([title,data],n)=>{
+    const rows=data.split('\n').map(l=>l.split('|')).filter(r=>r[0].includes(t));
+    return rows.length?`<details ${t?'open':`data-sec="c${n}" ${opened.has('c'+n)?'open':''}`}><summary>${esc(title)}</summary>${rows.map(([name,v])=>`<div class="conv"><b>${esc(name)}</b>${v.split(';').map(x=>`<div>${esc(x).replace(/[+-]\d+%|[\d\/]+ (?:fl oz|pint|quart)/g,'<bdi dir="ltr">$&</bdi>')}</div>`).join('')}</div>`).join('')}</details>`:'';
+  }).join('')||'<p>לא נמצא מצרך.</p>';
+}
+const scrolls={};
 function render(){
   $$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===page));
-  $('#title').textContent=page==='home'?'המתכונים שלי':'הגדרות';
+  $('#title').textContent={home:'המתכונים שלי',conv:'המרת מידות',set:'הגדרות'}[page];
   $('#quick').hidden=$('#bar').hidden=page!=='home';
   if(page==='home'){
     const tabs=[['all','הכול'],['fav','מועדפים'],...db.categories.map(c=>[c.id,c.name])];
@@ -122,10 +182,13 @@ function render(){
     <div class="cats tags">${allTags.map(g=>btn('tag',g,esc(g),tagf===g?'on':'')).join('')}</div>
     <select id="order" aria-label="מיון">${[['abc','לפי א״ב'],['new','נוספו לאחרונה'],['time','זמן הכנה']].map(([v,n])=>`<option value="${v}" ${order===v?'selected':''}>${n}</option>`).join('')}</select><div id="list"></div>`;
     list();
+  } else if(page==='conv'){
+    $('#view').innerHTML=`<input id="csearch" type="search" placeholder="חיפוש מצרך" aria-label="חיפוש מצרך" value="${esc(convQ)}"><div id="clist"></div><p><small>הנתונים מאתר קרין גורן</small></p>`;
+    convList();
   } else $('#view').innerHTML=`
     <details data-sec="cats" ${opened.has('cats')?'open':''}><summary>ניהול קטגוריות</summary>${db.categories.map(c=>`<div class="item"><span>${esc(c.name)}</span>${btn('renCat',c.id,'שינוי שם')}${btn('delCat',c.id,'מחיקה')}</div>`).join('')}${btn('addCat','','הוספת קטגוריה','wide')}
     </details><details data-sec="recs" ${opened.has('recs')?'open':''}><summary>ניהול מתכונים</summary>${sorted(db.recipes).map(r=>`<div class="item"><span>${esc(r.name)}</span>${btn('edit',r.id,'עריכה')}${btn('dup',r.id,'שכפל')}${btn('del',r.id,'מחיקה')}</div>`).join('')||'<p>עדיין אין מתכונים.</p>'}
-    </details><h2>ייצוא ל־PDF ולתמונה</h2>${btn('pdfAll','','כל המתכונים ל־PDF','main wide')}
+    </details><p><small>גרסה 8</small></p><h2>ייצוא ל־PDF ולתמונה</h2>${btn('pdfAll','','כל המתכונים ל־PDF','main wide')}
     <select id="pick" aria-label="בחירת מתכון"><option value="">בחרו מתכון</option>${sorted(db.recipes).map(r=>`<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('')}</select>
     <div class="row">${btn('pdfPick','','ייצוא ל־PDF')}${btn('jpgPick','','ייצוא כתמונה')}</div>
     <h2>גיבוי לקובץ</h2><div class="row">${btn('export','','ייצוא JSON')}<label class="btn">ייבוא JSON<input type="file" id="file" accept=".json,application/json" hidden></label></div>
@@ -189,11 +252,13 @@ function scaleLine(text){
     const rest=str.slice(at+all.length);
     if(/^\s*(%|°|מעלות|ס["״]מ|דקות|שעות)/.test(rest))return all;
     let v=n?num(n)+(PART[np]||0):word?PART[word]:null;
-    if(v===null){if(!unit||!(up||one||!str.slice(0,at+pre.length).trim()))return all;v=1}
+    if(v===null){if(!unit||!(/^(כף|כפית|כוס)$/.test(unit)||up||one||!str.slice(0,at+pre.length).trim()))return all;v=1}
     v=(v+(PART[up]||0))*factor;
     const gram=/^\s*(גרם|גר['׳]|ג['׳]|מ["״]ל)/.test(rest), shown=gram?String(Math.round(v)):fmt(v);
     if(!unit)return pre+shown;
     const f=UNITS.find(x=>x[0]===unit||x[1]===unit);
+    const small=!n&&!word&&(Math.abs(v-.5)<.02?'חצי':Math.abs(v-.25)<.02?'רבע':'');
+    if(small)return pre+small+' '+f[0];
     return pre+(Math.abs(v-1)<.02&&f[2]?f[0]+' '+f[2]:shown+' '+(v>1?f[1]:f[0]));
   });
 }
@@ -471,7 +536,7 @@ const actions={
   pdfOne:v=>exportFile('pdf',v,factor), jpgOne:v=>exportFile('jpg',v,factor), jpgAnyway:v=>exportFile('jpg',v,factor,true),
   share:()=>navigator.share({files:[out]}).catch(e=>{if(e.name!=='AbortError')toast('השיתוף נכשל, נסו הורדה')}),
 
-  page:v=>{page=v;render();scrollTo(0,0)},
+  page:v=>{scrolls[page]=scrollY;page=v;render();scrollTo(0,scrolls[v]||0)},
   cat:v=>{const x=$('.cats').scrollLeft;cat=v;render();$('.cats').scrollLeft=x},
   open:view, close:()=>close(),
   fav:v=>{const r=db.recipes.find(r=>r.id===v);r.fav=!r.fav;save();current?view(v):list()},
@@ -536,9 +601,17 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&!$('#modal').hidden)close();
   if(e.key==='Enter'&&e.target.matches('span[data-a]'))e.target.click();
 });
+addEventListener('keydown',e=>{
+  const t=e.target;
+  if(e.key!==' '||e.isComposing||!t.matches?.('textarea,input:not([type]),input[type=text],input[type=search]'))return;
+  const v=t.value,a=t.selectionStart,b=t.selectionEnd;
+  setTimeout(()=>{if(t.value===v){t.setRangeText(' ',a,b,'end');t.dispatchEvent(new Event('input',{bubbles:true}))}});
+},true);
 document.addEventListener('input',e=>{
   const t=e.target;
-  if(t.id==='search'){q=t.value;list()}
+  if(t.id==='order'){order=t.value;list()}
+  else if(t.id==='search'){q=t.value;list()}
+  else if(t.id==='csearch'){convQ=t.value;convList()}
   else if(t.closest('#modal')&&!t.dataset.step&&!t.dataset.ing)formDirty=true;
 });
 document.addEventListener('change',e=>{
