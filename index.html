@@ -67,6 +67,11 @@ li.sub{list-style:none;color:var(--pink);font-weight:700;margin:16px 0 4px}
 #undo{bottom:calc(60px + env(safe-area-inset-bottom))}
 .timer,#undo:not(:empty){display:flex;gap:8px;align-items:center;background:var(--paper);border:1px solid var(--pink);border-radius:10px;padding:6px 10px;margin:4px 0}
 .timer span,#undo span{flex:1}
+body{padding-bottom:calc(130px + var(--th,0px) + env(safe-area-inset-bottom))}
+#modal{padding-bottom:var(--th,0px)}
+.box{max-height:calc(92vh - var(--th,0px));max-height:calc(92dvh - var(--th,0px))}
+#modal:not([hidden])~#timers{bottom:env(safe-area-inset-bottom)}
+#f-name{min-height:0;resize:none}
 :focus-visible{outline:2px solid var(--pink)}
 </style>
 </head>
@@ -174,27 +179,54 @@ function fmt(n){
   if(!m[1])return String(w);
   return w?w+({'1/2':' וחצי','1/4':' ורבע','1/3':' ושליש'}[m[1]]||' ו־'+m[1]):m[1];
 }
-const scale=a=>factor===1?a:String(a||'').split('-').map(p=>{const n=num(p);return isNaN(n)?p:fmt(n*factor)}).join('-');
+const UNITS=[['ביצה','ביצים','אחת'],['כוס','כוסות','אחת'],['כפית','כפיות','אחת'],['כף','כפות','אחת'],['חבילה','חבילות','אחת'],['שקית','שקיות','אחת'],['גביע','גביעים','אחד'],['קילו','קילו',''],['ליטר','ליטר','']];
+const PART={'חצי':.5,'רבע':.25,'שליש':1/3,'שלושת רבעי':.75};
+const QTY=(()=>{const part='שלושת רבעי|חצי|רבע|שליש', n='\\d+\\s+\\d+\\/\\d+|\\d+\\/\\d+|\\d+(?:[.,]\\d+)?(?:\\s?[½¼¾⅓⅔])?|[½¼¾⅓⅔]', u=UNITS.flatMap(x=>[x[1],x[0]]).join('|');
+  return new RegExp(`(^|[^א-ת\\d])(?:(${n})(?:\\s+ו[־-]?(${part}))?|(${part})(?![א-ת]))?(?:(\\s*)(${u})(?![א-ת])(?:\\s+ו[־-]?(${part}))?(\\s+(?:אחת|אחד)(?![א-ת]))?)?`,'g')})();
+function scaleLine(text){
+  if(factor===1)return text;
+  return text.replace(QTY,(all,pre,n,np,word,sp,unit,up,one,at,str)=>{
+    const rest=str.slice(at+all.length);
+    if(/^\s*(%|°|מעלות|ס["״]מ|דקות|שעות)/.test(rest))return all;
+    let v=n?num(n)+(PART[np]||0):word?PART[word]:null;
+    if(v===null){if(!unit||!(up||one||!str.slice(0,at+pre.length).trim()))return all;v=1}
+    v=(v+(PART[up]||0))*factor;
+    const gram=/^\s*(גרם|גר['׳]|ג['׳]|מ["״]ל)/.test(rest), shown=gram?String(Math.round(v)):fmt(v);
+    if(!unit)return pre+shown;
+    const f=UNITS.find(x=>x[0]===unit||x[1]===unit);
+    return pre+(Math.abs(v-1)<.02&&f[2]?f[0]+' '+f[2]:shown+' '+(v>1?f[1]:f[0]));
+  });
+}
 const ingText=i=>((i.qty||'')+' '+(i.name||'')).trim(), isSub=i=>/:$/.test(ingText(i));
 const noteLines=r=>String(r.notes||'').split('\n').map(l=>l.trim()).filter(Boolean);
 const TAGS=['חלבי','פרווה','בשרי','מהיר','לילדים'], tagsOf=r=>Array.isArray(r.tags)?r.tags:[];
 const chips=a=>a.map(t=>`<span class="chip">${esc(t)}</span>`).join('');
-function times(text){
-  const re=/(^|[^א-ת])([ולכמ]?)(שלושת רבעי שעה|(?:חצי|רבע) שעה|(?:\d+(?:\.\d+)?(?:\s*[-–]\s*\d+)?\s*)?(?:שעתיים|שעות|שעה|דקות|דקה|דק'|שניות)(?: ו(?:חצי|רבע))?)(?![א-ת])/g, out=[];
-  for(const m of String(text).matchAll(re)){
-    const t=m[3], unit=/שע/.test(t)?3600:/שני/.test(t)?1:60, n=parseFloat(t);
-    let sec;
-    if(/^שלושת/.test(t))sec=2700;else if(/^חצי/.test(t))sec=1800;else if(/^רבע/.test(t))sec=900;
-    else{
-      if(isNaN(n)&&/שעות|דקות|דק'|שניות/.test(t))continue;
-      sec=(isNaN(n)?(/שעתיים/.test(t)?2:1):n)*unit+(/וחצי/.test(t)?unit/2:/ורבע/.test(t)?unit/4:0);
-    }
-    out.push({at:m.index+m[1].length+m[2].length,t,sec});
+const TIME=(()=>{const g='[\\s\\u200e\\u200f]', v='\\d+(?:\\.\\d+)?|שלושת|שלוש|ארבע|חמש|שש|עשר', r=`(?:(?:${v})(?:${g}*(?:[-–—־]|עד|ל[־-]?)${g}*(?:${v}))?${g}*)?`, and=`${g}+ו[־-]?${g}*`,
+  m=`${r}(?:דקות|דקה|דק['׳]?|שניות)`, h=`${r}(?:שעתיים|שעות|שעה)(?:${and}(?:חצי|רבע))?(?:${and}${m})?`;
+  return new RegExp(`(^|[^א-ת])([ולכמ]?[־-]?)((?:שלושת${g}+רבעי|חצי|רבע)${g}+שעה|${h}|${m})(?![א-ת])`,'g')})();
+const WORDS={'שלוש':3,'שלושת':3,'ארבע':4,'חמש':5,'שש':6,'עשר':10};
+function seconds(t){
+  if(/^שלושת\s+רבעי/.test(t))return 2700;
+  if(/^חצי/.test(t))return 1800;
+  if(/^רבע/.test(t))return 900;
+  let total=0;
+  const hm=t.match(/^(.*?)(שעתיים|שעות|שעה)(.*)$/), high=x=>{const a=x.match(/\d+(?:\.\d+)?|שלושת|שלוש|ארבע|חמש|שש|עשר/g);return a?Math.max(...a.map(y=>WORDS[y]||+y)):0};
+  let mins=t;
+  if(hm){
+    const n=high(hm[1])||(hm[2]==='שעתיים'?2:hm[2]==='שעה'?1:0);
+    if(!n)return 0;
+    total=3600*(n+(/ו[־-]?\s*חצי/.test(hm[3])?.5:/ו[־-]?\s*רבע/.test(hm[3])?.25:0));
+    mins=hm[3];
   }
-  return out;
+  const mm=mins.match(/^(.*?)(דקות|דקה|דק|שניות)/);
+  if(mm){const n=high(mm[1])||(mm[2]==='דקה'?1:0);total+=n*(mm[2]==='שניות'?1:60)}
+  return total;
+}
+function times(text){
+  return [...String(text).matchAll(TIME)].map(m=>({at:m.index+m[1].length+m[2].length,t:m[3],sec:seconds(m[3])})).filter(x=>x.sec);
 }
 const stepHtml=(s,i)=>{let h='',p=0;for(const x of times(s)){h+=esc(s.slice(p,x.at))+`<button type="button" class="time" data-a="timer" data-v="${x.sec}" data-step-n="${i+1}">⏱ ${esc(x.t)}</button>`;p=x.at+x.t.length}return h+esc(s.slice(p))};
-const minutes=r=>[r.prep,r.cook].reduce((sum,v)=>{v=String(v||'').trim();return sum+(/^\d+$/.test(v)?+v:times(v).reduce((a,x)=>a+x.sec/60,0))},0);
+const minutes=r=>{const v=String(r.prep||'').trim();return /^\d+$/.test(v)?+v:times(v).reduce((a,x)=>a+x.sec/60,0)};
 const added=r=>r.created||parseInt(String(r.id).slice(0,-5),36)||0;
 
 let timers=[], audio;
@@ -211,6 +243,7 @@ function ring(){
   try{for(let i=0;i<4;i++){const o=audio.createOscillator(),at=audio.currentTime+i*.5;o.frequency.value=880;o.connect(audio.destination);o.start(at);o.stop(at+.3)}}catch{}
 }
 setInterval(tick,500);
+new ResizeObserver(()=>document.documentElement.style.setProperty('--th',$('#timers').offsetHeight+'px')).observe($('#timers'));
 
 let undoFn=null, undoT;
 function offerUndo(text,fn){
@@ -232,7 +265,7 @@ function view(id){
   const box=(k,i,set)=>cooking?`<input type="checkbox" data-${k}="${i}" aria-label="בוצע" ${set.has(i)?'checked':''}>`:'';
   modal(r.name,`<div>${meta.map(m=>`<div><b>${m[0]}:</b> ${esc(m[1])}</div>`).join('')}</div><div>${chips(tagsOf(r))}</div>
   <div class="row">${[[.5,'חצי'],[1,'רגיל'],[2,'×2'],[3,'×3']].map(([v,t])=>btn('factor',v,t,factor===v?'main':'')).join('')}</div>
-  <h3>מרכיבים</h3><ul>${r.ings.map((i,n)=>isSub(i)?`<li class="sub">${esc(ingText(i))}</li>`:`<li class="${cooking&&ingDone.has(n)?'done':''}">${box('ing',n,ingDone)}<span class="q" dir="auto">${esc(scale(i.qty))}</span> ${esc(i.name)}</li>`).join('')}</ul>
+  <h3>מרכיבים</h3><ul>${r.ings.map((i,n)=>isSub(i)?`<li class="sub">${esc(ingText(i))}</li>`:`<li class="${cooking&&ingDone.has(n)?'done':''}">${box('ing',n,ingDone)}${factor===1?`<span class="q" dir="auto">${esc(i.qty)}</span> ${esc(i.name)}`:esc(scaleLine(ingText(i))).replace(/^\d[\d\/.]*( ו(חצי|רבע|שליש|־[\d\/]+))?/,'<span class="q">$&</span>')}</li>`).join('')}</ul>
   <div class="row">${btn('cook','',cooking?'סיום מצב בישול':'מצב בישול',cooking?'main':'')}</div>
   <h3>אופן ההכנה</h3><ol>${r.steps.map((s,i)=>`<li class="${done.has(i)?'done':''}">${box('step',i,done)}${stepHtml(s,i)}</li>`).join('')}</ol>
   ${notes.length?`<h3>הערות</h3><ul class="notes">${notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}
@@ -246,7 +279,7 @@ function form(r){
   current=null;cooking=false;wake(false);formDirty=!r.id;
   const inp=(k,t,x='')=>`<label>${t}<input id="f-${k}" value="${esc(r[k])}" ${x}></label>`;
   const sel=r.cat??(db.categories.some(c=>c.id===cat)?cat:'');
-  modal(r.id?'עריכת מתכון':'מתכון חדש',`${inp('name','שם המתכון','type="text" autocomplete="off"')}
+  modal(r.id?'עריכת מתכון':'מתכון חדש',`<label>שם המתכון<textarea id="f-name" rows="1" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="done">${esc(r.name)}</textarea></label>
   <label>קטגוריה<select id="f-cat"><option value="">ללא קטגוריה</option>${db.categories.map(c=>`<option value="${esc(c.id)}" ${c.id===sel?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>
   ${inp('source','מקור','placeholder="אמא, סבתא, אינטרנט..."')}${inp('prep','זמן הכנה')}${inp('cook','זמן בישול / אפייה')}${inp('servings','מנות','inputmode="decimal"')}
   <h3>תגיות</h3><div class="row">${[...new Set([...TAGS,...tagsOf(r)])].map(g=>`<label class="chip"><input type="checkbox" class="tg" value="${esc(g)}" ${tagsOf(r).includes(g)?'checked':''}> ${esc(g)}</label>`).join('')}</div>
@@ -256,7 +289,7 @@ function form(r){
   <label>הערות<textarea id="f-notes">${esc(r.notes)}</textarea></label>`,btn('save',r.id||'','שמירה','main'));
 }
 function submit(id){
-  const o={};['name','cat','source','prep','cook','servings','notes'].forEach(k=>o[k]=$('#f-'+k).value.trim());
+  const o={};['name','cat','source','prep','cook','servings','notes'].forEach(k=>o[k]=$('#f-'+k).value.replace(k==='name'?/\n+/g:/$^/g,' ').trim());
   if(!o.name)return toast('צריך שם למתכון');
   o.ings=$$('.ing').map(d=>{const [a,b]=d.querySelectorAll('input');return{qty:a.value.trim(),name:b.value.trim()}}).filter(i=>i.qty||i.name);
   o.steps=$$('.step textarea').map(t=>t.value.trim()).filter(Boolean);
@@ -343,7 +376,7 @@ function recipeLines(r,f){
   const old=factor;factor=f;
   const sv=parseFloat(r.servings), meta=[['מקור',r.source],['זמן הכנה',r.prep],['בישול / אפייה',r.cook],['מנות',sv?fmt(sv*f):r.servings],['תגיות',tagsOf(r).join(', ')]].filter(m=>m[1]);
   const out=[...title(r.name),...meta.flatMap(m=>wrap(m[0]+': '+m[1])),...sec('מרכיבים'),
-    ...r.ings.flatMap(i=>isSub(i)?wrap(ingText(i),{bold:1,color:PINK,gap:22,sub:1}):wrap('• '+(i.qty?'\u2068'+scale(i.qty)+'\u2069 ':'')+i.name)),...sec('אופן ההכנה'),
+    ...r.ings.flatMap(i=>isSub(i)?wrap(ingText(i),{bold:1,color:PINK,gap:22,sub:1}):wrap('• '+scaleLine(ingText(i)))),...sec('אופן ההכנה'),
     ...r.steps.flatMap((s,n)=>wrap(s,{indent:50,gap:8}).map((l,j)=>j?l:{...l,num:n+1+'.'})),
     ...(noteLines(r).length?[...sec('הערות'),...noteLines(r).flatMap(n=>wrap(n,{indent:50,gap:12}).map((l,j)=>j?l:{...l,dot:1}))]:[])];
   factor=old;return out;
@@ -499,6 +532,7 @@ document.addEventListener('click',e=>{
   const el=e.target.closest('[data-a]');if(el)actions[el.dataset.a](el.dataset.v,el);
 });
 document.addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&e.target.id==='f-name')e.preventDefault();
   if(e.key==='Escape'&&!$('#modal').hidden)close();
   if(e.key==='Enter'&&e.target.matches('span[data-a]'))e.target.click();
 });
